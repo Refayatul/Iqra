@@ -4,13 +4,13 @@
 
 ## 🚀 Key Features
 
-- **100% Offline AI**: All inference happens on-device using a quantized NVIDIA FastConformer model. No internet is required for recognition.
-- **Correction Mode**: Visual feedback on your recitation. Correct words are highlighted in theme colors, while missed or incorrect words are marked in red with underlines.
+- **Tilawa v2 Integration**: Uses the official `dev.tilawa:tilawa-android` SDK for cutting-edge, real-time word-by-word tracking and mistake detection. It downloads a lightweight 25MB ONNX model on first launch.
+- **100% Offline AI**: After the initial model download, all inference happens on-device. No internet is required for recognition.
+- **Correction Mode**: Real-time visual feedback on your recitation. Correct words are highlighted in theme colors, while missed or incorrect words are marked in red.
 - **Identify & Play**: Listen to professional recitation by Mishary Rashid Alafasy for any identified verse to verify your Tajweed (requires internet).
 - **Deep Study with Tafsir**: Access 22+ high-quality Tafsir sources in **Bengali, English, and Arabic** (requires internet). Includes classical works like Ibn Kathir, Al-Jalalayn, and modern interpretations.
 - **Smart Topic Search**: Quickly find verses by keywords in English or Bangla. Features 300ms debouncing and background filtering for zero lag.
 - **Premium Quranic Typography**: Features the professional **KFGQPC Uthman Taha** font with optimized 1.6em line spacing for clear diacritics.
-- **Share as Image**: Generate and share high-resolution verse cards with Arabic text, translations, and branding.
 - **Language Customization**: Enable or disable Bengali translations via the top-right menu for a tailored reading experience.
 - **Dual Premium Themes**:
     - **Classic Manuscript (Light)**: Traditional ink-on-cream feel (Default).
@@ -19,10 +19,8 @@
 ## 🏗 Architecture & Tech Stack
 
 - **UI**: Jetpack Compose (Material 3) with `FlowRow` for word-by-word alignment and `AnimatedContent` for screen transitions.
-- **AI Inference**: [ONNX Runtime Mobile](https://onnxruntime.ai/).
-- **Audio Engine**: Native `AudioRecord` at 16kHz mono with real-time RMS visualizer.
+- **AI Inference**: Official [Tilawa Android SDK](https://github.com/yazinsai/tilawa) utilizing QuickJS and ONNX Runtime.
 - **Media**: Media3 ExoPlayer for high-quality audio streaming.
-- **Matching Engine**: Enhanced Levenshtein fuzzy matching with sequence bias.
 - **Memory Optimization**: Explicit GC-friendly JSON parsing and caching of processed datasets.
 
 ## 📦 Asset Requirements
@@ -31,8 +29,9 @@ Ensure these files are in `app/src/main/assets/data/`:
 - `vocab.json`: CTC vocabulary mapping.
 - `quran.json`: Flat Arabic dataset.
 - `quran_en.json` & `quran_bn.json`: Nested translations.
-- `fastconformer_ar_ctc_q8.onnx`: Root of `assets/`.
 - `quran_font.ttf`: Professional font in `app/src/main/res/font/`.
+
+*(Note: The ONNX model is no longer bundled in assets; it is downloaded automatically by the Tilawa engine.)*
 
 ## 📜 License
 

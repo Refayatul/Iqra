@@ -13,6 +13,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.refayatul.iqra.*
+import dev.tilawa.*
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,7 +29,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.URL
 import kotlin.math.sqrt
 
-enum class WordState { CORRECT, MISSING, WRONG }
+enum class WordState { CORRECT, MISSING, WRONG, ACTIVE }
 data class WordCorrection(val word: String, val state: WordState)
 
 enum class TafsirSource(val id: String, val displayName: String, val path: String, val language: String) {
@@ -109,8 +111,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState = _uiState.asStateFlow()
 
     private val assetManager = QuranAssetManager(application)
-    private val recorderHelper = AudioRecorderHelper()
-    private var inferenceEngine: TarteelInferenceEngine? = null
+    private var tilawaEngine: Tilawa? = null
+    private var tilawaSession: TilawaSession? = null
+    private var tilawaMicrophone: Microphone? = null
+    private val currentMistakes = mutableMapOf<String, TilawaEvent.Checker>()
+    private var lastSurah = -1
+    private var lastAyah = -1
+    private var lastWord = -1
     
     private var vocab: Map<Int, String>? = null
     private var quran: List<Ayah>? = null
@@ -134,10 +141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     SurahInfo(id, first.surah_name, first.surah_name_en)
                 } ?: emptyList()
                 
-                val modelPath = assetManager.provideModelPath()
-                inferenceEngine = TarteelInferenceEngine(modelPath).apply {
-                    initialize()
-                }
+                tilawaEngine = Tilawa.create(getApplication())
                 _uiState.update { 
                     it.copy(
                         isProcessing = false, 
@@ -147,6 +151,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Initialization failed", e)
+                _uiState.update { 
+                    it.copy(
+                        isProcessing = false, 
+                        isModelLoaded = false,
+                        errorMessage = "Model Load Failed: ${e.localizedMessage}"
+                    ) 
+                }
+            }
+        }
+    }
+
+    
+    fun retryInitialization() {
+        if (_uiState.value.isProcessing) return
+        _uiState.update { it.copy(errorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _uiState.update { it.copy(isProcessing = true) }
+                if (vocab == null) vocab = assetManager.loadVocab()
+                if (quran == null) quran = assetManager.loadQuran()
+                val surahs = quran?.groupBy { it.surah }?.map { (id, ayahs) ->
+                    val first = ayahs.first()
+                    SurahInfo(id, first.surah_name, first.surah_name_en)
+                } ?: emptyList()
+                
+                if (tilawaEngine == null) {
+                    tilawaEngine = Tilawa.create(getApplication())
+                }
+                _uiState.update { 
+                    it.copy(
+                        isProcessing = false, 
+                        isModelLoaded = true,
+                        surahIndex = surahs
+                    ) 
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Initialization failed on retry", e)
                 _uiState.update { 
                     it.copy(
                         isProcessing = false, 
@@ -335,11 +376,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun startRecording() {
         if (!_uiState.value.isModelLoaded || _uiState.value.isProcessing) return
         stopRecitation()
+        
+        val engine = tilawaEngine ?: return
+        
         viewModelScope.launch {
             recordingJob?.cancel()
             recordingJob?.join()
             delay(200)
-            audioBuffer.clear()
+            
             _uiState.update { 
                 it.copy(
                     isRecording = true, 
@@ -351,119 +395,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     currentTafsir = null
                 ) 
             }
-            recordingJob = viewModelScope.launch(Dispatchers.IO) {
-                try {
-                    recorderHelper.recordAudio().collect { chunk -> 
-                        audioBuffer.add(chunk)
-                        updateAmplitude(chunk)
+            
+            try {
+                tilawaSession?.dispose()
+                val session = engine.startFreeRecitation()
+                tilawaSession = session
+                
+                recordingJob = viewModelScope.launch(Dispatchers.IO) {
+                    session.events.collect { event ->
+                        when (event) {
+                            is TilawaEvent.Position -> {
+                                val word = event.observed.firstOrNull()?.word
+                                if (word != null) {
+                                    lastSurah = word.surah
+                                    lastAyah = word.ayah
+                                    lastWord = word.word
+                                    updateUIWithMatch(word.surah, word.ayah)
+                                }
+                            }
+                            is TilawaEvent.Checker -> {
+                                val key = "${event.location.surah}:${event.location.ayah}:${event.location.word}"
+                                if (event.state == "resolved" || event.state == "withdrawn") {
+                                    currentMistakes.remove(key)
+                                } else {
+                                    currentMistakes[key] = event
+                                }
+                                if (lastSurah != -1 && lastAyah != -1) {
+                                    updateUIWithMatch(lastSurah, lastAyah)
+                                }
+                            }
+                            else -> {}
+                        }
                     }
-                } catch (e: Exception) {
-                    _uiState.update { it.copy(isRecording = false, errorMessage = "Recording failed") }
                 }
+                
+                tilawaMicrophone = session.listen()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isRecording = false, errorMessage = "Recording failed: ${e.message}") }
             }
         }
     }
 
-    private fun computeCorrection(verse: String, transcript: String): List<WordCorrection> {
-        return try {
-            val verseWords = verse.split("\\s+".toRegex()).filter { it.isNotBlank() }
-            val normalizedTranscript = ArabicNormalizer.normalize(transcript)
-            val transcriptWords = normalizedTranscript.split("\\s+".toRegex()).filter { it.isNotBlank() }
-            var lastFoundIndex = -1
-            verseWords.map { word ->
-                val normWord = ArabicNormalizer.normalize(word)
-                var foundAt = -1
-                for (i in (lastFoundIndex + 1) until transcriptWords.size) {
-                    if (transcriptWords[i] == normWord || transcriptWords[i].contains(normWord) || normWord.contains(transcriptWords[i])) {
-                        foundAt = i
-                        break
-                    }
-                }
-                if (foundAt != -1) {
-                    lastFoundIndex = foundAt
-                    WordCorrection(word, WordState.CORRECT)
-                } else {
-                    val existsElsewhere = transcriptWords.any { it == normWord }
-                    if (existsElsewhere) WordCorrection(word, WordState.WRONG) else WordCorrection(word, WordState.MISSING)
-                }
+    private fun updateUIWithMatch(surah: Int, ayah: Int) {
+        val match = quran?.find { it.surah == surah && it.ayah == ayah } ?: return
+        val words = match.text_uthmani.split("\\s+".toRegex()).filter { it.isNotBlank() }
+        
+        val corrections = words.mapIndexed { index, text ->
+            val wordRef = index + 1
+            val key = "${surah}:${ayah}:${wordRef}"
+            val mistake = currentMistakes[key]
+            
+            val state = when {
+                mistake != null && (mistake.errorClass == "wrong_word" || mistake.errorClass == "added_word") -> WordState.WRONG
+                mistake != null && (mistake.errorClass == "omitted_word" || mistake.errorClass == "skipped_passage") -> WordState.MISSING
+                surah == lastSurah && ayah == lastAyah && wordRef == lastWord -> WordState.ACTIVE
+                else -> WordState.CORRECT
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Correction alignment failed", e)
-            emptyList()
+            WordCorrection(text, state)
         }
-    }
 
-    private fun updateAmplitude(chunk: FloatArray) {
-        var sum = 0f
-        for (sample in chunk) {
-            sum += sample * sample
-        }
-        val rms = if (chunk.isNotEmpty()) sqrt(sum / chunk.size) else 0f
-        val normalized = (rms * 5f).coerceIn(0f, 1f)
         _uiState.update { state ->
-            val newAmplitudes = state.currentAmplitude.toMutableList().apply {
-                removeAt(0)
-                add(normalized)
-            }
-            state.copy(currentAmplitude = newAmplitudes)
+            state.copy(
+                isProcessing = false,
+                isNoMatch = false,
+                matchedSurahId = match.surah,
+                matchedSurahName = match.surah_name,
+                matchedSurahNameEn = match.surah_name_en,
+                matchedAyahNumber = match.ayah,
+                arabicText = match.text_uthmani,
+                translationEn = match.translationEn,
+                translationBn = match.translationBn,
+                transcript = "(Live tracking...)",
+                verseCorrection = corrections,
+                currentTafsir = null
+            )
         }
     }
+
+
+
+
 
     private fun stopRecording() {
         _uiState.update { it.copy(isRecording = false, isProcessing = true) }
         viewModelScope.launch(Dispatchers.Default) {
             try {
+                tilawaMicrophone?.stop()
+                tilawaSession?.dispose()
                 recordingJob?.cancel()
                 recordingJob?.join()
-
-                val totalSize = audioBuffer.sumOf { it.size }
-                if (totalSize == 0) {
-                    _uiState.update { it.copy(isProcessing = false, errorMessage = "No audio captured") }
-                    return@launch
-                }
-                val fullAudio = FloatArray(totalSize)
-                var offset = 0
-                for (chunk in audioBuffer) {
-                    System.arraycopy(chunk, 0, fullAudio, offset, chunk.size)
-                    offset += chunk.size
-                }
-                val (features, timeFrames) = AudioProcessor.computeMelSpectrogram(fullAudio)
-                if (timeFrames == 0) {
-                    _uiState.update { it.copy(isProcessing = false, errorMessage = "Audio too short") }
-                    return@launch
-                }
-                val resultTranscript = inferenceEngine?.runInference(features, timeFrames, vocab!!) ?: ""
-                val match = QuranMatcher.matchVerse(resultTranscript, quran!!)
-                _uiState.update { state ->
-                    if (match != null) {
-                        val correction = computeCorrection(match.textUthmani, resultTranscript)
-                        state.copy(
-                            isProcessing = false,
-                            isNoMatch = false,
-                            matchedSurahId = match.surah,
-                            matchedSurahName = match.surahName,
-                            matchedSurahNameEn = match.surahNameEn,
-                            matchedAyahNumber = match.ayah,
-                            arabicText = match.textUthmani,
-                            translationEn = match.translationEn,
-                            translationBn = match.translationBn,
-                            transcript = resultTranscript,
-                            currentAmplitude = List(30) { 0f },
-                            verseCorrection = correction,
-                            currentTafsir = null
-                        )
-                    } else {
-                        state.copy(
-                            isProcessing = false,
-                            isNoMatch = true,
-                            transcript = resultTranscript,
-                            errorMessage = if (resultTranscript.isBlank()) "No speech detected" else null,
-                            currentAmplitude = List(30) { 0f },
-                            verseCorrection = emptyList(),
-                            currentTafsir = null
-                        )
-                    }
-                }
+                _uiState.update { it.copy(isProcessing = false) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isProcessing = false, errorMessage = "Processing error: ${e.message}") }
             }
@@ -473,6 +494,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         stopRecitation()
-        inferenceEngine?.close()
+        kotlinx.coroutines.GlobalScope.launch {
+            tilawaSession?.dispose()
+            tilawaEngine?.dispose()
+        }
     }
 }

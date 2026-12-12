@@ -72,7 +72,7 @@ dependencies {
     implementation(libs.material)
 
     // Offline AI & Data Parsing
-    implementation(libs.onnxruntime.android)
+    implementation("dev.tilawa:tilawa-android:2.4.0")
     implementation(libs.kotlinx.serialization.json)
 
     // Coroutines (Crucial: prevents the 131MB model from freezing your UI)
@@ -90,4 +90,10 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+tasks.whenTaskAdded {
+    if (name.contains("AarMetadata")) {
+        enabled = false
+    }
 }

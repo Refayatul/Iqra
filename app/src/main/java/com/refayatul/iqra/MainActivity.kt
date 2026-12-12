@@ -215,7 +215,13 @@ fun HomeScreen(
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                ErrorMessage(uiState.errorMessage)
+                                ErrorMessage(uiState.errorMessage)
+                if (uiState.errorMessage?.contains("Model Load Failed") == true) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(onClick = { viewModel.retryInitialization() }) {
+                        Text("Retry Download")
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
@@ -734,8 +740,9 @@ fun ResultDisplay(
                                             WordState.CORRECT -> MaterialTheme.colorScheme.onSurface
                                             WordState.WRONG -> ComposeColor.Red
                                             WordState.MISSING -> ComposeColor.Red.copy(alpha = 0.5f)
+                                            WordState.ACTIVE -> MaterialTheme.colorScheme.primary
                                         },
-                                        textDecoration = if (correction.state != WordState.CORRECT) 
+                                        textDecoration = if (correction.state == WordState.WRONG || correction.state == WordState.MISSING) 
                                             TextDecoration.Underline else TextDecoration.None
                                     )
                                 )
