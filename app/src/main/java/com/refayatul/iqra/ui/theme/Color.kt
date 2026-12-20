@@ -2,12 +2,12 @@ package com.refayatul.iqra.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Dark Mode: Deep Forest / Premium Dark
-val DarkPrimary = Color(0xFFD4AF37) // Soft Gold
-val DarkBackground = Color(0xFF000000)
-val DarkSurface = Color(0xFF121212) // Deep Charcoal
-val DarkOnSurface = Color(0xFFFFFFFF)
-val DarkOnSurfaceVariant = Color(0xFFBDBDBD)
+// Dark Mode: Deep Forest Green (Tilawa-inspired Mushaf calm)
+val DarkPrimary = Color(0xFF83C5A3) // Soft Mint Sage
+val DarkBackground = Color(0xFF081B14) // Deep Forest Canvas
+val DarkSurface = Color(0xFF0E271E) // Elevated Forest Pine
+val DarkOnSurface = Color(0xFFEFECE4) // Warm Parchment Cream
+val DarkOnSurfaceVariant = Color(0xFFA7BCB1) // Muted Sage Gray
 
 // Light Mode: Classic Manuscript
 val LightPrimary = Color(0xFF2E7D32) // Deep Green

@@ -2,8 +2,14 @@ package com.refayatul.iqra.ui
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.lifecycle.AndroidViewModel
@@ -16,8 +22,11 @@ import com.refayatul.iqra.*
 import com.refayatul.iqra.BuildConfig
 import dev.tilawa.*
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,10 +39,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.math.sqrt
 
-enum class WordState { CORRECT, MISSING, WRONG, ACTIVE }
-data class WordCorrection(val word: String, val state: WordState)
+enum class RecordingScope { NONE, HOME_FREE, SURAH_FOLLOW, SURAH_HIFZ }
 
 enum class TafsirSource(val id: String, val displayName: String, val path: String, val language: String) {
     // Bengali
@@ -67,6 +74,7 @@ enum class TafsirSource(val id: String, val displayName: String, val path: Strin
 
 data class IqraUiState(
     val isRecording: Boolean = false,
+    val recordingScope: RecordingScope = RecordingScope.NONE,
     val isProcessing: Boolean = false,
     val isDownloadingModel: Boolean = false,
     val downloadProgress: Float = 0f,
@@ -81,15 +89,34 @@ data class IqraUiState(
     val transcript: String? = null,
     val errorMessage: String? = null,
     val isNoMatch: Boolean = false,
+    val appLanguage: AppLanguage = AppLanguage.ENGLISH,
+    val hasSelectedLanguage: Boolean = false,
+    val showEnglishTranslation: Boolean = true,
     val isDarkMode: Boolean = false, // Default to Light Mode
     val isBanglaEnabled: Boolean = true,
+    val checkingLevel: CheckingLevel = CheckingLevel.NORMAL,
+    val enabledTajweedRules: Set<TajweedRule> = CheckingLevel.NORMAL.defaultRules(),
+    val vibrateOnMistake: Boolean = true,
+    val soundOnMistake: Boolean = false,
+    val autoHintOnStall: Boolean = true,
+    val lastReadBookmark: BookmarkEntry? = null,
+    val bookmarks: List<BookmarkEntry> = emptyList(),
+    val arabicFontSizeSp: Float = 32f,
     val searchQuery: String = "",
     val searchResults: List<Ayah> = emptyList(),
     val surahIndex: List<SurahInfo> = emptyList(),
     val currentScreen: AppScreen = AppScreen.Home,
     val fullSurahAyahs: List<Ayah> = emptyList(),
-    val currentAmplitude: List<Float> = List(30) { 0f },
     val verseCorrection: List<WordCorrection> = emptyList(),
+    val activeMistakes: List<AyahMistakeSummary> = emptyList(),
+    val activeWordRef: WordRef? = null,
+    val maxReachedWordRef: WordRef? = null,
+    val isHifzMode: Boolean = false,
+    val surahWordCorrections: Map<Int, List<WordCorrection>> = emptyMap(),
+    val surahMistakeSummaries: Map<Int, List<AyahMistakeSummary>> = emptyMap(),
+    val surahFollowAlongAyah: Int? = null,
+    val hasPrevAyah: Boolean = false,
+    val hasNextAyah: Boolean = false,
     val isPlaying: Boolean = false,
     val isOnline: Boolean = true,
     val currentTafsir: String? = null,
@@ -112,23 +139,49 @@ sealed class AppScreen {
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val TAG = "MainViewModel"
-    private val _uiState = MutableStateFlow(IqraUiState())
+    private val prefs = PreferenceStore(application)
+    private val _uiState = MutableStateFlow(createInitialUiState())
     val uiState = _uiState.asStateFlow()
+
+    private fun createInitialUiState(): IqraUiState {
+        val lang = prefs.getLanguage()
+        val level = prefs.getCheckingLevel()
+        return IqraUiState(
+            appLanguage = lang,
+            hasSelectedLanguage = prefs.hasSelectedLanguage(),
+            showEnglishTranslation = prefs.getShowEnglish(lang.defaultShowEnglish),
+            isBanglaEnabled = prefs.getShowBangla(lang.defaultShowBangla),
+            isDarkMode = prefs.isDarkMode(),
+            checkingLevel = level,
+            enabledTajweedRules = prefs.getEnabledTajweedRules(level),
+            vibrateOnMistake = prefs.isVibrateOnMistake(),
+            soundOnMistake = prefs.isSoundOnMistake(),
+            autoHintOnStall = prefs.isAutoHintOnStall(),
+            lastReadBookmark = prefs.getLastRead(),
+            bookmarks = prefs.getBookmarks(),
+            arabicFontSizeSp = prefs.getArabicFontSizeSp(),
+            selectedTafsirSource = prefs.getSelectedTafsir(lang.defaultTafsir)
+        )
+    }
 
     private val assetManager = QuranAssetManager(application)
     private var tilawaEngine: Tilawa? = null
     private var tilawaSession: TilawaSession? = null
     private var tilawaMicrophone: Microphone? = null
     private val currentMistakes = mutableMapOf<String, TilawaEvent.Checker>()
+    private val dismissedMistakeIds = mutableSetOf<String>()
     private var lastSurah = -1
     private var lastAyah = -1
     private var lastWord = -1
+    private var maxReachedWord: WordRef? = null
     
     private var vocab: Map<Int, String>? = null
     private var quran: List<Ayah>? = null
     
     private var recordingJob: Job? = null
+    private var stallHintJob: Job? = null
     private var searchJob: Job? = null
+    private var toneGenerator: ToneGenerator? = null
     
     private val audioBuffer = mutableListOf<FloatArray>()
 
@@ -301,6 +354,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectTafsirSource(source: TafsirSource) {
+        prefs.setSelectedTafsir(source)
         _uiState.update { it.copy(selectedTafsirSource = source) }
         val state = _uiState.value
         if (state.matchedSurahId != null && state.matchedAyahNumber != null && state.currentTafsir != null) {
@@ -355,12 +409,121 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectLanguage(language: AppLanguage, applyDefaults: Boolean = true) {
+        prefs.saveLanguage(language, applyDefaults = applyDefaults)
+        _uiState.update { state ->
+            state.copy(
+                appLanguage = language,
+                hasSelectedLanguage = true,
+                showEnglishTranslation = if (applyDefaults) language.defaultShowEnglish else state.showEnglishTranslation,
+                isBanglaEnabled = if (applyDefaults) language.defaultShowBangla else state.isBanglaEnabled,
+                selectedTafsirSource = if (applyDefaults) language.defaultTafsir else state.selectedTafsirSource,
+                currentTafsir = if (applyDefaults) null else state.currentTafsir
+            )
+        }
+    }
+
+    fun setShowEnglishTranslation(enabled: Boolean) {
+        prefs.setShowEnglish(enabled)
+        _uiState.update { it.copy(showEnglishTranslation = enabled) }
+    }
+
+    fun setBanglaEnabled(enabled: Boolean) {
+        prefs.setShowBangla(enabled)
+        _uiState.update { it.copy(isBanglaEnabled = enabled) }
+    }
+
+    fun setCheckingLevel(level: CheckingLevel) {
+        val rules = level.defaultRules()
+        prefs.setCheckingLevel(level)
+        prefs.setEnabledTajweedRules(rules)
+        _uiState.update { it.copy(checkingLevel = level, enabledTajweedRules = rules) }
+    }
+
+    fun toggleTajweedRule(rule: TajweedRule) {
+        val current = _uiState.value.enabledTajweedRules
+        val updated = if (rule in current) current - rule else current + rule
+        prefs.setEnabledTajweedRules(updated)
+        _uiState.update { it.copy(enabledTajweedRules = updated) }
+    }
+
+    fun setVibrateOnMistake(enabled: Boolean) {
+        prefs.setVibrateOnMistake(enabled)
+        _uiState.update { it.copy(vibrateOnMistake = enabled) }
+    }
+
+    fun setSoundOnMistake(enabled: Boolean) {
+        prefs.setSoundOnMistake(enabled)
+        _uiState.update { it.copy(soundOnMistake = enabled) }
+    }
+
+    fun setAutoHintOnStall(enabled: Boolean) {
+        prefs.setAutoHintOnStall(enabled)
+        _uiState.update { it.copy(autoHintOnStall = enabled) }
+    }
+
+    fun toggleBookmark(surah: Int, ayah: Int) {
+        val updated = toggleBookmarkEntry(_uiState.value.bookmarks, BookmarkEntry(surah, ayah))
+        prefs.setBookmarks(updated)
+        _uiState.update { it.copy(bookmarks = updated) }
+    }
+
+    private fun recordLastRead(surah: Int, ayah: Int) {
+        if (surah <= 0 || ayah <= 0) return
+        val entry = BookmarkEntry(surah, ayah)
+        prefs.setLastRead(entry)
+        _uiState.update { it.copy(lastReadBookmark = entry) }
+    }
+
+    fun setArabicFontSize(sizeSp: Float) {
+        val clamped = sizeSp.coerceIn(24f, 42f)
+        prefs.setArabicFontSizeSp(clamped)
+        _uiState.update { it.copy(arabicFontSizeSp = clamped) }
+    }
+
     fun toggleDarkMode() {
-        _uiState.update { it.copy(isDarkMode = !it.isDarkMode) }
+        val next = !_uiState.value.isDarkMode
+        prefs.setDarkMode(next)
+        _uiState.update { it.copy(isDarkMode = next) }
     }
 
     fun toggleBangla() {
-        _uiState.update { it.copy(isBanglaEnabled = !it.isBanglaEnabled) }
+        setBanglaEnabled(!_uiState.value.isBanglaEnabled)
+    }
+
+    fun dismissMistake(mistakeId: String) {
+        if (mistakeId.isBlank()) return
+        dismissedMistakeIds.add(mistakeId)
+        val removed = currentMistakes.remove(mistakeId) ?: return
+        val scope = _uiState.value.recordingScope
+        viewModelScope.launch {
+            if (_uiState.value.currentScreen is AppScreen.SurahDetail) {
+                refreshSurahCorrections(
+                    if (lastSurah != -1) lastSurah else removed.location.surah,
+                    if (lastAyah != -1) lastAyah else removed.location.ayah
+                )
+            } else if (_uiState.value.matchedSurahId != null && _uiState.value.matchedAyahNumber != null) {
+                val curSurah = _uiState.value.matchedSurahId!!
+                val curAyah = _uiState.value.matchedAyahNumber!!
+                val match = quran?.find { it.surah == curSurah && it.ayah == curAyah } ?: return@launch
+                presentAyah(match, _uiState.value.activeWordRef, _uiState.value.transcript)
+            } else if (scope != RecordingScope.NONE && lastSurah != -1 && lastAyah != -1) {
+                refreshActiveDisplay(scope)
+            }
+        }
+    }
+
+    fun revealNextHifzWord(surahId: Int, startAyah: Int) {
+        if (!_uiState.value.isHifzMode) return
+        val ayahs = _uiState.value.fullSurahAyahs
+        val nextWord = nextWordToReveal(ayahs, maxReachedWord, surahId, startAyah) ?: return
+        maxReachedWord = maxWordRef(maxReachedWord, nextWord)
+        lastSurah = nextWord.surah
+        lastAyah = nextWord.ayah
+        lastWord = nextWord.word
+        viewModelScope.launch {
+            refreshSurahCorrections(nextWord.surah, nextWord.ayah)
+        }
     }
 
     fun onSearchQueryChanged(query: String) {
@@ -380,37 +543,141 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.Default) {
             val isBangla = _uiState.value.isBanglaEnabled
             val results = quran?.filter { ayah ->
+                ayah.text_clean.contains(query) ||
+                ayah.text_uthmani.contains(query) ||
+                ayah.surah_name.contains(query) ||
+                ayah.surah_name_en.contains(query, ignoreCase = true) ||
                 ayah.translationEn.contains(query, ignoreCase = true) ||
-                (isBangla && ayah.translationBn.contains(query, ignoreCase = true)) ||
-                ayah.surah_name_en.contains(query, ignoreCase = true)
+                (isBangla && ayah.translationBn.contains(query, ignoreCase = true))
             } ?: emptyList()
             _uiState.update { it.copy(searchResults = results.take(50)) }
         }
     }
 
     fun navigateToSearch() {
+        if (_uiState.value.isRecording) stopRecording()
         _uiState.update { it.copy(currentScreen = AppScreen.Search, searchQuery = "", searchResults = emptyList()) }
     }
 
     fun navigateToSurah(surahId: Int, ayahId: Int) {
+        if (_uiState.value.isRecording && _uiState.value.recordingScope == RecordingScope.HOME_FREE) {
+            stopRecording()
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val ayahs = assetManager.getFullSurah(surahId)
-            _uiState.update { 
+            val isHifz = _uiState.value.isHifzMode
+            recordLastRead(surahId, ayahId)
+            _uiState.update {
                 it.copy(
                     currentScreen = AppScreen.SurahDetail(surahId, ayahId),
-                    fullSurahAyahs = ayahs
+                    fullSurahAyahs = ayahs,
+                    surahFollowAlongAyah = ayahId,
+                    surahWordCorrections = if (isHifz) {
+                        ayahs.associate { a ->
+                            a.ayah to buildWordCorrections(a, currentMistakes.values, null, maxReachedWord, hideUnrecited = true)
+                        }
+                    } else emptyMap(),
+                    surahMistakeSummaries = emptyMap()
                 )
             }
         }
     }
 
     fun navigateBack() {
-        _uiState.update { it.copy(currentScreen = AppScreen.Home) }
+        if (_uiState.value.recordingScope != RecordingScope.NONE &&
+            _uiState.value.recordingScope != RecordingScope.HOME_FREE
+        ) {
+            stopRecording()
+        }
+        _uiState.update {
+            it.copy(
+                currentScreen = AppScreen.Home,
+                isHifzMode = false,
+                surahWordCorrections = emptyMap(),
+                surahMistakeSummaries = emptyMap(),
+                surahFollowAlongAyah = null
+            )
+        }
+    }
+
+    fun showError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
+    }
+
+    fun stepMatchedAyah(delta: Int) {
+        val state = _uiState.value
+        val curSurah = state.matchedSurahId ?: return
+        val curAyah = state.matchedAyahNumber ?: return
+        val all = quran ?: return
+        val target = adjacentAyah(all, curSurah, curAyah, delta) ?: return
+        if (state.isRecording) stopRecording()
+        stopRecitation()
+        currentMistakes.clear()
+        lastSurah = target.surah
+        lastAyah = target.ayah
+        lastWord = -1
+        maxReachedWord = null
+        presentAyah(target, activeWord = null, transcript = null)
+    }
+
+    fun toggleHifzMode() {
+        if (_uiState.value.recordingScope != RecordingScope.NONE) {
+            stopRecording()
+        }
+        currentMistakes.clear()
+        maxReachedWord = null
+        lastSurah = -1
+        lastAyah = -1
+        lastWord = -1
+        val nextHifz = !_uiState.value.isHifzMode
+        val ayahs = _uiState.value.fullSurahAyahs
+        _uiState.update { state ->
+            state.copy(
+                isHifzMode = nextHifz,
+                activeWordRef = null,
+                maxReachedWordRef = null,
+                surahWordCorrections = if (nextHifz) {
+                    ayahs.associate { a ->
+                        a.ayah to buildWordCorrections(a, emptyList(), null, null, hideUnrecited = true)
+                    }
+                } else emptyMap(),
+                surahMistakeSummaries = emptyMap()
+            )
+        }
+    }
+
+    fun toggleSurahRecording(surahId: Int, startAyah: Int) {
+        if (_uiState.value.isRecording) {
+            stopRecording()
+            return
+        }
+        val ayahs = _uiState.value.fullSurahAyahs
+        val isHifz = _uiState.value.isHifzMode
+        if (isHifz) {
+            val endAyah = ayahs.lastOrNull()?.ayah ?: startAyah
+            val safeStart = startAyah.coerceIn(ayahs.firstOrNull()?.ayah ?: 1, endAyah)
+            startRecordingSession(
+                passage = Passage(surahId, safeStart, endAyah),
+                scope = RecordingScope.SURAH_HIFZ,
+                anchorAyah = safeStart
+            )
+        } else {
+            startRecordingSession(
+                passage = null,
+                scope = RecordingScope.SURAH_FOLLOW,
+                anchorAyah = startAyah
+            )
+        }
     }
 
     fun resetState() {
         stopRecitation()
-        _uiState.update { 
+        currentMistakes.clear()
+        lastSurah = -1
+        lastAyah = -1
+        lastWord = -1
+        maxReachedWord = null
+        _uiState.update {
             it.copy(
                 matchedSurahId = null,
                 matchedSurahName = null,
@@ -424,114 +691,254 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isNoMatch = false,
                 isProcessing = false,
                 isRecording = false,
-                currentAmplitude = List(30) { 0f },
+                recordingScope = RecordingScope.NONE,
                 verseCorrection = emptyList(),
+                activeMistakes = emptyList(),
+                activeWordRef = null,
+                maxReachedWordRef = null,
+                hasPrevAyah = false,
+                hasNextAyah = false,
                 currentTafsir = null
             )
         }
-        audioBuffer.clear()
     }
 
     fun toggleRecording() {
         if (_uiState.value.isRecording) {
             stopRecording()
         } else {
-            startRecording()
+            startRecordingSession(passage = null, scope = RecordingScope.HOME_FREE)
         }
     }
 
-    private fun startRecording() {
+    private fun startRecordingSession(
+        passage: Passage?,
+        scope: RecordingScope,
+        anchorAyah: Int? = null
+    ) {
         if (!_uiState.value.isModelLoaded || _uiState.value.isProcessing) return
         stopRecitation()
-        
+
         val engine = tilawaEngine ?: return
-        
+
         viewModelScope.launch {
             recordingJob?.cancel()
             recordingJob?.join()
-            delay(200)
-            
-            _uiState.update { 
+            delay(150)
+
+            currentMistakes.clear()
+            dismissedMistakeIds.clear()
+            lastSurah = passage?.surah ?: -1
+            lastAyah = anchorAyah ?: -1
+            lastWord = -1
+            maxReachedWord = null
+
+            val ayahs = _uiState.value.fullSurahAyahs
+            _uiState.update {
                 it.copy(
-                    isRecording = true, 
+                    isRecording = true,
+                    recordingScope = scope,
                     errorMessage = null,
                     isNoMatch = false,
-                    matchedSurahName = null,
-                    currentAmplitude = List(30) { 0f },
-                    verseCorrection = emptyList(),
-                    currentTafsir = null
-                ) 
+                    matchedSurahName = if (scope == RecordingScope.HOME_FREE) null else it.matchedSurahName,
+                    verseCorrection = if (scope == RecordingScope.HOME_FREE) emptyList() else it.verseCorrection,
+                    activeMistakes = if (scope == RecordingScope.HOME_FREE) emptyList() else it.activeMistakes,
+                    activeWordRef = null,
+                    maxReachedWordRef = null,
+                    currentTafsir = null,
+                    surahFollowAlongAyah = if (scope != RecordingScope.HOME_FREE) anchorAyah else it.surahFollowAlongAyah,
+                    surahWordCorrections = if (scope == RecordingScope.SURAH_HIFZ) {
+                        ayahs.associate { a ->
+                            a.ayah to buildWordCorrections(a, emptyList(), null, null, hideUnrecited = true)
+                        }
+                    } else emptyMap(),
+                    surahMistakeSummaries = emptyMap()
+                )
             }
-            
+
             try {
                 tilawaSession?.dispose()
-                val session = engine.startFreeRecitation(SessionPolicy(pronunciation = SessionPolicy.Pronunciation.All))
+                val stateSnap = _uiState.value
+                val policy = buildSessionPolicy(stateSnap.checkingLevel, stateSnap.enabledTajweedRules)
+                val session = if (passage != null) {
+                    engine.startMemorization(passage, policy)
+                } else {
+                    engine.startFreeRecitation(policy)
+                }
                 tilawaSession = session
-                
-                recordingJob = viewModelScope.launch(Dispatchers.IO) {
+
+                // Start collecting synchronously before listen() pushes the first audio frame.
+                recordingJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
                     session.events.collect { event ->
                         when (event) {
-                            is TilawaEvent.Position -> {
-                                // Only jump to the ayah if the engine is locked onto a position. 
-                                // Otherwise, let the user finish their phrase before jumping erratically.
-                                if (event.state == "locked") {
-                                    val word = event.observed.firstOrNull()?.word
-                                    if (word != null) {
-                                        lastSurah = word.surah
-                                        lastAyah = word.ayah
-                                        lastWord = word.word
-                                        updateUIWithMatch(word.surah, word.ayah)
-                                    }
-                                } else if (event.state == "acquiring" || event.state == "ambiguous") {
-                                    // Soft update the word if we are on the same Ayah, but don't jump Ayahs yet.
-                                    val word = event.observed.firstOrNull()?.word
-                                    if (word != null && word.surah == lastSurah && word.ayah == lastAyah) {
-                                        lastWord = word.word
-                                        updateUIWithMatch(lastSurah, lastAyah)
-                                    }
-                                }
-                            }
-                            is TilawaEvent.Checker -> {
-                                val key = "${event.location.surah}:${event.location.ayah}:${event.location.word}"
-                                if (event.state == "confirmed" || event.due) {
-                                    currentMistakes[key] = event
-                                } else if (event.state == "resolved" || event.state == "withdrawn" || (event.state == "uncertain" && currentMistakes[key] == null)) {
-                                    currentMistakes.remove(key)
-                                }
-                                if (lastSurah != -1 && lastAyah != -1) {
-                                    updateUIWithMatch(lastSurah, lastAyah)
-                                }
-                            }
+                            is TilawaEvent.Position -> handlePositionEvent(event, scope)
+                            is TilawaEvent.Checker -> handleCheckerEvent(event, scope)
                             else -> {}
                         }
                     }
                 }
-                
+
                 tilawaMicrophone = session.listen()
+                resetStallHintTimer(scope, passage?.surah ?: -1, anchorAyah ?: 1)
             } catch (e: Exception) {
-                _uiState.update { it.copy(isRecording = false, errorMessage = "Recording failed: ${e.message}") }
+                tilawaMicrophone = null
+                _uiState.update {
+                    it.copy(
+                        isRecording = false,
+                        recordingScope = RecordingScope.NONE,
+                        errorMessage = "Recording failed: ${e.message}"
+                    )
+                }
             }
         }
     }
 
-    private fun updateUIWithMatch(surah: Int, ayah: Int) {
-        val match = quran?.find { it.surah == surah && it.ayah == ayah } ?: return
-        val words = match.text_uthmani.split("\\s+".toRegex()).filter { it.isNotBlank() }
-        
-        val corrections = words.mapIndexed { index, text ->
-            val wordRef = index + 1
-            val key = "${surah}:${ayah}:${wordRef}"
-            val mistake = currentMistakes[key]
-            
-            val state = when {
-                mistake != null && (mistake.errorClass == "wrong_word" || mistake.errorClass == "added_word" || mistake.errorClass == "short_vowel" || mistake.errorClass == "missing_shadda" || mistake.errorClass == "madd_natural") -> WordState.WRONG
-                mistake != null && (mistake.errorClass == "omitted_word" || mistake.errorClass == "skipped_passage") -> WordState.MISSING
-                surah == lastSurah && ayah == lastAyah && wordRef == lastWord -> WordState.ACTIVE
-                else -> WordState.CORRECT
+    private suspend fun handlePositionEvent(event: TilawaEvent.Position, scope: RecordingScope) {
+        val candidateWord = event.observed.firstOrNull()?.word
+        if (event.state == "locked" && candidateWord != null) {
+            lastSurah = candidateWord.surah
+            lastAyah = candidateWord.ayah
+            lastWord = candidateWord.word
+            maxReachedWord = maxWordRef(maxReachedWord, candidateWord)
+            resetStallHintTimer(scope, candidateWord.surah, candidateWord.ayah)
+            refreshActiveDisplay(scope)
+        } else if ((event.state == "acquiring" || event.state == "ambiguous") && candidateWord != null) {
+            if (candidateWord.surah == lastSurah && candidateWord.ayah == lastAyah) {
+                lastWord = candidateWord.word
+                maxReachedWord = maxWordRef(maxReachedWord, candidateWord)
+                resetStallHintTimer(scope, candidateWord.surah, candidateWord.ayah)
+                refreshActiveDisplay(scope)
             }
-            WordCorrection(text, state)
         }
+    }
 
+    private suspend fun handleCheckerEvent(event: TilawaEvent.Checker, scope: RecordingScope) {
+        if (event.id in dismissedMistakeIds) return
+        val wasActive = currentMistakes.containsKey(event.id)
+        applyCheckerEvent(currentMistakes, event)
+        if (!wasActive && currentMistakes.containsKey(event.id)) {
+            triggerMistakeFeedback()
+        }
+        resetStallHintTimer(scope, event.location.surah, event.location.ayah)
+        if (lastSurah != -1 && lastAyah != -1) {
+            refreshActiveDisplay(scope)
+        } else if (scope != RecordingScope.HOME_FREE) {
+            refreshSurahCorrections(event.location.surah, event.location.ayah)
+        }
+    }
+
+    private fun resetStallHintTimer(scope: RecordingScope, surah: Int, ayah: Int) {
+        stallHintJob?.cancel()
+        if (scope != RecordingScope.SURAH_HIFZ || !_uiState.value.autoHintOnStall) return
+        val targetSurah = if (surah > 0) surah else (_uiState.value.currentScreen as? AppScreen.SurahDetail)?.surahId ?: return
+        val targetAyah = if (ayah > 0) ayah else _uiState.value.surahFollowAlongAyah ?: 1
+        stallHintJob = viewModelScope.launch {
+            delay(4000L)
+            if (_uiState.value.isRecording && _uiState.value.recordingScope == RecordingScope.SURAH_HIFZ) {
+                revealNextHifzWord(targetSurah, targetAyah)
+            }
+        }
+    }
+
+    private fun triggerMistakeFeedback() {
+        val state = _uiState.value
+        if (state.vibrateOnMistake) {
+            try {
+                val app = getApplication<Application>()
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    app.getSystemService(VibratorManager::class.java)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    app.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vibrator?.hasVibrator() == true) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(45L)
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+        if (state.soundOnMistake) {
+            try {
+                val tg = toneGenerator ?: ToneGenerator(AudioManager.STREAM_NOTIFICATION, 40).also {
+                    toneGenerator = it
+                }
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP, 85)
+            } catch (_: Exception) { }
+        }
+    }
+
+    private suspend fun refreshActiveDisplay(scope: RecordingScope) {
+        if (scope == RecordingScope.HOME_FREE) {
+            updateHomeMatch(lastSurah, lastAyah)
+        } else {
+            refreshSurahCorrections(lastSurah, lastAyah)
+        }
+    }
+
+    private suspend fun refreshSurahCorrections(surahId: Int, ayahNumber: Int) {
+        val screen = _uiState.value.currentScreen
+        var ayahs = _uiState.value.fullSurahAyahs
+        if (screen is AppScreen.SurahDetail && screen.surahId != surahId && _uiState.value.recordingScope == RecordingScope.SURAH_FOLLOW) {
+            ayahs = assetManager.getFullSurah(surahId)
+            _uiState.update {
+                it.copy(
+                    currentScreen = AppScreen.SurahDetail(surahId, ayahNumber),
+                    fullSurahAyahs = ayahs
+                )
+            }
+        }
+        val activeRef = if (lastSurah != -1 && lastAyah != -1 && lastWord != -1) {
+            WordRef(lastSurah, lastAyah, lastWord)
+        } else null
+        val isHifz = _uiState.value.isHifzMode
+        val correctionsByAyah = ayahs.associate { a ->
+            a.ayah to buildWordCorrections(
+                ayah = a,
+                mistakes = currentMistakes.values,
+                activeWord = activeRef,
+                maxReachedWord = maxReachedWord,
+                hideUnrecited = isHifz
+            )
+        }
+        val summariesByAyah = ayahs
+            .mapNotNull { a ->
+                val list = extractMistakeSummaries(a, currentMistakes.values)
+                if (list.isNotEmpty()) a.ayah to list else null
+            }
+            .toMap()
+
+        _uiState.update {
+            it.copy(
+                activeWordRef = activeRef,
+                maxReachedWordRef = maxReachedWord,
+                surahFollowAlongAyah = if (ayahNumber > 0) ayahNumber else it.surahFollowAlongAyah,
+                surahWordCorrections = correctionsByAyah,
+                surahMistakeSummaries = summariesByAyah
+            )
+        }
+    }
+
+    private fun updateHomeMatch(surah: Int, ayah: Int) {
+        val match = quran?.find { it.surah == surah && it.ayah == ayah } ?: return
+        val activeRef = if (lastWord != -1) WordRef(surah, ayah, lastWord) else null
+        presentAyah(match, activeRef, "(Live tracking...)")
+    }
+
+    private fun presentAyah(match: Ayah, activeWord: WordRef?, transcript: String?) {
+        val all = quran.orEmpty()
+        val corrections = buildWordCorrections(
+            ayah = match,
+            mistakes = currentMistakes.values,
+            activeWord = activeWord
+        )
+        val summaries = extractMistakeSummaries(match, currentMistakes.values)
+        val keepTafsir = _uiState.value.matchedSurahId == match.surah && _uiState.value.matchedAyahNumber == match.ayah
+
+        recordLastRead(match.surah, match.ayah)
         _uiState.update { state ->
             state.copy(
                 isProcessing = false,
@@ -543,36 +950,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 arabicText = match.text_uthmani,
                 translationEn = match.translationEn,
                 translationBn = match.translationBn,
-                transcript = "(Live tracking...)",
+                transcript = transcript,
                 verseCorrection = corrections,
-                currentTafsir = null
+                activeMistakes = summaries,
+                activeWordRef = activeWord,
+                hasPrevAyah = adjacentAyah(all, match.surah, match.ayah, -1) != null,
+                hasNextAyah = adjacentAyah(all, match.surah, match.ayah, +1) != null,
+                currentTafsir = if (keepTafsir) state.currentTafsir else null
             )
         }
     }
 
-
-
-
-
     private fun stopRecording() {
+        val scope = _uiState.value.recordingScope
+        stallHintJob?.cancel()
+        stallHintJob = null
         _uiState.update { it.copy(isRecording = false, isProcessing = true) }
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                tilawaMicrophone?.stop()
-                tilawaSession?.dispose()
-                recordingJob?.cancel()
+                val mic = tilawaMicrophone
+                tilawaMicrophone = null
+                if (mic != null) {
+                    mic.stop() // Drains queued audio and triggers session.end()
+                } else {
+                    tilawaSession?.end()
+                }
                 recordingJob?.join()
-                _uiState.update { it.copy(isProcessing = false) }
+                tilawaSession?.dispose()
+                tilawaSession = null
+                if (scope == RecordingScope.HOME_FREE && lastSurah != -1 && lastAyah != -1) {
+                    updateHomeMatch(lastSurah, lastAyah)
+                } else if (scope != RecordingScope.HOME_FREE && lastSurah != -1 && lastAyah != -1) {
+                    refreshSurahCorrections(lastSurah, lastAyah)
+                }
+                _uiState.update { it.copy(isProcessing = false, recordingScope = RecordingScope.NONE) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isProcessing = false, errorMessage = "Processing error: ${e.message}") }
+                _uiState.update {
+                    it.copy(
+                        isProcessing = false,
+                        recordingScope = RecordingScope.NONE,
+                        errorMessage = "Processing error: ${e.message}"
+                    )
+                }
             }
         }
     }
 
     override fun onCleared() {
         super.onCleared()
+        stallHintJob?.cancel()
+        toneGenerator?.release()
+        toneGenerator = null
         stopRecitation()
-        kotlinx.coroutines.GlobalScope.launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             tilawaSession?.dispose()
             tilawaEngine?.dispose()
         }
