@@ -133,6 +133,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         checkNetworkStatus()
+        pingCloudflareAnalytics()
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 _uiState.update { it.copy(isProcessing = true) }
@@ -219,7 +220,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun checkNetworkStatus() {
+    
+    private fun pingCloudflareAnalytics() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // To use this, create a free Cloudflare Web Analytics property
+                // and replace 'YOUR_CLOUDFLARE_BEACON_TOKEN' with your actual token.
+                // The URL below is a standard Cloudflare analytics beacon endpoint.
+                val beaconUrl = "https://cloudflareinsights.com/cdn-cgi/rum?token=YOUR_CLOUDFLARE_BEACON_TOKEN"
+                val url = URL(beaconUrl)
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.doOutput = true
+                
+                // Minimal payload to register a hit
+                val payload = "{\"event\": \"app_open\"}"
+                connection.outputStream.write(payload.toByteArray())
+                
+                connection.responseCode // Fire the request silently
+                connection.disconnect()
+            } catch (e: Exception) {
+                // Silently fail if there is no internet, so the app never crashes
+            }
+        }
+    }
+
+    private fun checkNetworkStatus()
+        pingCloudflareAnalytics() {
         val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork
         val capabilities = cm.getNetworkCapabilities(network)
@@ -229,6 +257,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun fetchTafsir(surah: Int, ayah: Int) {
         checkNetworkStatus()
+        pingCloudflareAnalytics()
         if (!_uiState.value.isOnline) {
             _uiState.update { it.copy(errorMessage = "Tafsir requires internet connection") }
             return
@@ -265,6 +294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(UnstableApi::class)
     fun playRecitation(surah: Int, ayah: Int) {
         checkNetworkStatus()
+        pingCloudflareAnalytics()
         if (!_uiState.value.isOnline) {
             _uiState.update { it.copy(errorMessage = "Playback requires internet connection") }
             return
