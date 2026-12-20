@@ -19,3 +19,8 @@ local.properties
 *.aab
 *.dm
 *.json
+
+# Ignore signing keystores and generated release outputs
+*.jks
+*.keystore
+app/release/

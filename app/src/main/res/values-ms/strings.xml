@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Iqra</string>
+    <string name="title_quran_finder">Iqra — Al-Quran Suara Luar Talian</string>
+    <string name="title_surah_index">Indeks Surah</string>
+    <string name="msg_initializing_ai">Menginisialisasi Enjin AI...</string>
+    <string name="msg_downloading_ai">Memuat turun Model AI... %1$d%%</string>
+    <string name="btn_retry_download">Cuba Muat Turun Lagi</string>
+    <string name="btn_retry">Cuba Lagi</string>
+    <string name="msg_recite_to_begin">Bacakan sebuah ayat untuk bermula</string>
+    <string name="msg_recite_to_begin_bn">Bacakan sebuah ayat untuk bermula</string>
+    <string name="msg_listening">Mendengar...</string>
+    <string name="msg_recitation_not_recognized">Bacaan tidak dikenal pasti</string>
+    <string name="msg_try_quieter_place">Sila cuba lagi di tempat yang lebih sunyi.</string>
+    <string name="btn_play">Main</string>
+    <string name="btn_stop">Berhenti</string>
+    <string name="btn_share">Kongsi</string>
+    <string name="msg_tap_view_full_surah">Ketik untuk melihat Surah penuh</string>
+    <string name="msg_tap_load_tafsir">Ketik untuk memuatkan Tafsir</string>
+    <string name="title_tafsir">Tafsir (%1$s)</string>
+    <string name="btn_change_source">Ubah Sumber</string>
+    <string name="hint_search_surah_verse">Cari Surah atau Ayat...</string>
+    <string name="msg_no_verses_found">Tiada ayat dijumpai.</string>
+    <string name="menu_disable_bangla">Lumpuhkan Bengali</string>
+    <string name="menu_enable_bangla">Dayakan Bengali</string>
+    <string name="menu_light_mode">Mod Terang</string>
+    <string name="menu_dark_mode">Mod Gelap</string>
+    <string name="title_share_ayah">Kongsi Ayat melalui</string>
+    <string name="format_surah_ayah">%1$s • Ayat %2$d</string>
+    <string name="format_surah_ayah_colon">%1$s : %2$d</string>
+</resources>

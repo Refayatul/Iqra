@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Iqra</string>
+    <string name="title_quran_finder">Iqra — Coran Vocal Hors Ligne</string>
+    <string name="title_surah_index">Index des Sourates</string>
+    <string name="msg_initializing_ai">Initialisation du moteur IA...</string>
+    <string name="msg_downloading_ai">Téléchargement du modèle IA... %1$d%%</string>
+    <string name="btn_retry_download">Réessayer le téléchargement</string>
+    <string name="btn_retry">Réessayer</string>
+    <string name="msg_recite_to_begin">Récitez un verset pour commencer</string>
+    <string name="msg_recite_to_begin_bn">Récitez un verset pour commencer</string>
+    <string name="msg_listening">Écoute en cours...</string>
+    <string name="msg_recitation_not_recognized">Récitation non reconnue</string>
+    <string name="msg_try_quieter_place">Veuillez réessayer dans un endroit plus calme.</string>
+    <string name="btn_play">Lire</string>
+    <string name="btn_stop">Arrêter</string>
+    <string name="btn_share">Partager</string>
+    <string name="msg_tap_view_full_surah">Appuyez pour voir toute la sourate</string>
+    <string name="msg_tap_load_tafsir">Appuyez pour charger le Tafsir</string>
+    <string name="title_tafsir">Tafsir (%1$s)</string>
+    <string name="btn_change_source">Changer la source</string>
+    <string name="hint_search_surah_verse">Rechercher une sourate ou un verset...</string>
+    <string name="msg_no_verses_found">Aucun verset trouvé.</string>
+    <string name="menu_disable_bangla">Désactiver le Bengali</string>
+    <string name="menu_enable_bangla">Activer le Bengali</string>
+    <string name="menu_light_mode">Mode Clair</string>
+    <string name="menu_dark_mode">Mode Sombre</string>
+    <string name="title_share_ayah">Partager le verset via</string>
+    <string name="format_surah_ayah">%1$s • Verset %2$d</string>
+    <string name="format_surah_ayah_colon">%1$s : %2$d</string>
+</resources>

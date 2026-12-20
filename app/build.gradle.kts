@@ -1,4 +1,18 @@
+import java.util.Properties
+import java.io.FileInputStream
 import com.android.build.api.dsl.ApplicationExtension
+
+
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(FileInputStream(localPropertiesFile))
+}
+val cfAnalyticsUrl = localProperties.getProperty("CLOUDFLARE_ANALYTICS_URL", "").trim().trim('"')
+val cfAnalyticsKey = localProperties.getProperty("CLOUDFLARE_ANALYTICS_KEY", "").trim().trim('"')
+val cfDebugTelemetry = localProperties.getProperty("CLOUDFLARE_DEBUG_TELEMETRY", "false").toBoolean()
+val debugAnalyticsUrl = if (cfDebugTelemetry && cfAnalyticsUrl.isNotBlank()) cfAnalyticsUrl else "DEBUG_MODE_NO_TELEMETRY"
+val releaseAnalyticsUrl = cfAnalyticsUrl.ifBlank { "DEBUG_MODE_NO_TELEMETRY" }
 
 plugins {
     alias(libs.plugins.android.application)
@@ -33,26 +47,39 @@ extensions.configure<ApplicationExtension> {
         }
     }
 
-    buildTypes {
-        debug {
-            isMinifyEnabled = false
-            isShrinkResources = false
-        }
-        release {
-            isMinifyEnabled = true // Strips unused code
-            isShrinkResources = true // Removes unused images/resources to keep app size < 200MB
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
-    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
+        buildConfig = true
         compose = true
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+    
+
+    buildTypes {
+        debug {
+            isMinifyEnabled = false
+            isShrinkResources = false
+            buildConfigField("String", "CLOUDFLARE_ANALYTICS_URL", "\"$debugAnalyticsUrl\"")
+            buildConfigField("String", "CLOUDFLARE_ANALYTICS_KEY", "\"${if (cfDebugTelemetry) cfAnalyticsKey else ""}\"")
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            buildConfigField("String", "CLOUDFLARE_ANALYTICS_URL", "\"$releaseAnalyticsUrl\"")
+            buildConfigField("String", "CLOUDFLARE_ANALYTICS_KEY", "\"$cfAnalyticsKey\"")
+        }
     }
     lint {
         checkReleaseBuilds = false

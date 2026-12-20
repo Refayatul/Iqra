@@ -1,41 +1,42 @@
-# Quran Finder (اقরأ) - Premium Offline Quran Recognition & Learning
+# Iqra — Offline Voice Quran
 
-**Quran Finder** is a state-of-the-art native Android application designed for high-accuracy, 100% offline Quranic voice recognition. It combines on-device AI with a premium manuscript-inspired design to create a powerful tool for recitation improvement, memorization, and discovery.
+**Iqra — Offline Voice Quran** is a native Android application for high-accuracy, 100% offline Quranic voice recognition. It combines on-device AI with a calm manuscript-inspired design for recitation verification, memorization, and Tafsir study.
 
-<a href="https://github.com/RookieEnough/Orion-Store"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="50"></a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%7B%22id%22%3A%22com.refayatul.iqra%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FRefayatul%2FIqra%22%2C%22author%22%3A%22Refayatul%22%2C%22name%22%3A%22Iqra%22%7D"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54"></a>
 
 ## 🚀 Key Features
 
-- **Tilawa v3 Integration & v5 Verifier**: Uses the official `dev.tilawa:tilawa-android` SDK for cutting-edge, real-time word-by-word tracking and mistake detection. It downloads a lightweight 25MB ONNX model on first launch and includes the latest v5 word verifier for detecting vowel and Tajweed mistakes (missing shadda, madd errors).
-- **Smooth Free Recitation Tracking**: Enhanced UX tracking logic guarantees that the screen only jumps to a new Ayah when the AI is 100% confident (`locked` state), preventing jitter and erratic scrolling during ambiguous voice inputs.
-- **100% Offline AI**: After the initial model download, all inference happens on-device. No internet is required for recognition.
-- **Correction Mode**: Real-time visual feedback on your recitation. Correct words are highlighted in theme colors, while missed or incorrect words (including vowels and shadda) are marked in red.
-- **Identify & Play**: Listen to professional recitation by Mishary Rashid Alafasy for any identified verse to verify your Tajweed (requires internet).
-- **Deep Study with Tafsir**: Access 22+ high-quality Tafsir sources in **Bengali, English, and Arabic** (requires internet). Includes classical works like Ibn Kathir, Al-Jalalayn, and modern interpretations.
-- **Smart Topic Search**: Quickly find verses by keywords in English or Bangla. Features 300ms debouncing and background filtering for zero lag.
-- **Premium Quranic Typography**: Features the professional **KFGQPC Uthman Taha** font with optimized 1.6em line spacing for clear diacritics.
-- **Language Customization**: Enable or disable Bengali translations via the top-right menu for a tailored reading experience.
-- **Dual Premium Themes**:
-    - **Classic Manuscript (Light)**: Traditional ink-on-cream feel (Default).
-    - **Deep Forest (Dark)**: Gold-on-charcoal luxury aesthetic.
+- **Tilawa v3 Integration & v5 Verifier:** Powered by the open-source `dev.tilawa:tilawa-android` SDK for real-time word-by-word tracking and Tajweed/vowel mistake detection. Downloads a ~25 MB ONNX model on first launch.
+- **Smooth Free Recitation Tracking:** Locks onto an Ayah only when the recognizer is confident (`locked` state), preventing UI jumps during ambiguous voice input.
+- **100% Offline Recognition:** Once the model is downloaded, all voice recognition runs completely on-device with no internet required.
+- **Word-by-Word Correction Mode:** Highlights correctly recited words in theme colors and marks missed or incorrect words (including vowels and shadda) in red.
+- **Identify & Play:** Stream Mishary Rashid Alafasy recitations for any matched verse to verify Tajweed (requires internet).
+- **Deep Study with 22 Tafsirs:** Read 22 classical and contemporary Tafsir sources across **Bengali, English, and Arabic** (requires internet).
+- **Smart Search & Full Surah View:** Instant Surah index and keyword search across English and Bangla translations with 300 ms debouncing.
+- **Shareable Ayah Cards:** Export any verse as a styled 1080×1920 image card with Arabic Uthmani text and translation.
+- **Multilingual UI & Typography:** Uses the **KFGQPC Uthman Taha** font (`1.6em` line spacing) with localized UI in **English, Arabic, French, Indonesian, Malay, Turkish, and Urdu**, plus toggleable **Bengali** translations.
+- **Dual Themes:**
+  - **Classic Manuscript (Light):** Deep forest green & ink on warm cream (default).
+  - **Deep Forest (Dark):** Antique gold on charcoal & obsidian.
 
 ## 🏗 Architecture & Tech Stack
 
-- **UI**: Jetpack Compose (Material 3) with `FlowRow` for word-by-word alignment and `AnimatedContent` for screen transitions.
-- **AI Inference**: Official [Tilawa Android SDK](https://github.com/yazinsai/tilawa) utilizing QuickJS and ONNX Runtime.
-- **Media**: Media3 ExoPlayer for high-quality audio streaming.
-- **Memory Optimization**: Explicit GC-friendly JSON parsing and caching of processed datasets.
+- **UI:** Jetpack Compose (Material 3) with `FlowRow` word alignment and `AnimatedContent` transitions.
+- **AI Inference:** Open-source [Tilawa Android SDK](https://github.com/yazinsai/tilawa) via QuickJS and ONNX Runtime.
+- **Media:** AndroidX Media3 ExoPlayer.
+- **Parsing & Assets:** `kotlinx.serialization` with explicit GC-friendly JSON loading and caching.
+- **Privacy-First Telemetry (Optional in Release):** Built without third-party ad or tracking SDKs; release builds can optionally send anonymous aggregate event counts (no device IDs, IPs, or recited content) when configured via `local.properties`. Unconfigured source/FOSS builds disable telemetry at compile time.
 
-## 📦 Asset Requirements
+## 🛠 Building from Source
 
-Ensure these files are in `app/src/main/assets/data/`:
-- `vocab.json`: CTC vocabulary mapping.
-- `quran.json`: Flat Arabic dataset.
-- `quran_en.json` & `quran_bn.json`: Nested translations.
-- `quran_font.ttf`: Professional font in `app/src/main/res/font/`.
-
-*(Note: The ONNX model is no longer bundled in assets; it is downloaded automatically by the Tilawa engine.)*
+1. Clone the repository and open it in Android Studio (or build via Gradle with JDK 17+ and Android SDK 36).
+2. Ensure bundled data assets are present in `app/src/main/assets/data/` (`vocab.json`, `quran.json`, `quran_en.json`, `quran_bn.json`) and `app/src/main/res/font/quran_font.ttf`.
+3. Build a debug or release APK:
+   ```bash
+   ./gradlew :app:assembleDebug
+   ```
+   *(Optional: release builds remain telemetry-free unless `CLOUDFLARE_ANALYTICS_URL` is configured in `local.properties`.)*
 
 ## 📜 License
 
-This project is licensed under the **GPL-3.0 License**.
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).

@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Iqra</string>
+    <string name="title_quran_finder">Iqra — Çevrimdışı Sesli Kur\'an</string>
+    <string name="title_surah_index">Sure Dizini</string>
+    <string name="msg_initializing_ai">Yapay Zeka Motoru Başlatılıyor...</string>
+    <string name="msg_downloading_ai">Yapay Zeka Modeli İndiriliyor... %%%1$d</string>
+    <string name="btn_retry_download">İndirmeyi Tekrar Dene</string>
+    <string name="btn_retry">Tekrar Dene</string>
+    <string name="msg_recite_to_begin">Başlamak için bir ayet okuyun</string>
+    <string name="msg_recite_to_begin_bn">Başlamak için bir ayet okuyun</string>
+    <string name="msg_listening">Dinliyor...</string>
+    <string name="msg_recitation_not_recognized">Okuma algılanamadı</string>
+    <string name="msg_try_quieter_place">Lütfen daha sessiz bir yerde tekrar deneyin.</string>
+    <string name="btn_play">Oynat</string>
+    <string name="btn_stop">Durdur</string>
+    <string name="btn_share">Paylaş</string>
+    <string name="msg_tap_view_full_surah">Sureyi tam görmek için dokunun</string>
+    <string name="msg_tap_load_tafsir">Tefsiri yüklemek için dokunun</string>
+    <string name="title_tafsir">Tefsir (%1$s)</string>
+    <string name="btn_change_source">Kaynağı Değiştir</string>
+    <string name="hint_search_surah_verse">Sure veya Ayet Ara...</string>
+    <string name="msg_no_verses_found">Ayet bulunamadı.</string>
+    <string name="menu_disable_bangla">Bengalceyi Devre Dışı Bırak</string>
+    <string name="menu_enable_bangla">Bengalceyi Etkinleştir</string>
+    <string name="menu_light_mode">Açık Mod</string>
+    <string name="menu_dark_mode">Karanlık Mod</string>
+    <string name="title_share_ayah">Ayeti Paylaş</string>
+    <string name="format_surah_ayah">%1$s • Ayet %2$d</string>
+    <string name="format_surah_ayah_colon">%1$s : %2$d</string>
+</resources>

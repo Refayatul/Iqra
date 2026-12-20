@@ -168,7 +168,7 @@ fun HomeScreen(
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (uiState.isDarkMode) "Light Mode" else "Dark Mode") },
+                                text = { Text(if (uiState.isDarkMode) stringResource(R.string.menu_light_mode) else stringResource(R.string.menu_dark_mode)) },
                                 leadingIcon = { 
                                     Icon(
                                         imageVector = if (uiState.isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
@@ -181,7 +181,7 @@ fun HomeScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text(if (uiState.isBanglaEnabled) "Disable Bangla" else "Enable Bangla") },
+                                text = { Text(if (uiState.isBanglaEnabled) stringResource(R.string.menu_disable_bangla) else stringResource(R.string.menu_enable_bangla)) },
                                 leadingIcon = { 
                                     Icon(
                                         imageVector = if (uiState.isBanglaEnabled) Icons.Default.Language else Icons.Default.Translate,
@@ -219,7 +219,7 @@ fun HomeScreen(
                 if (uiState.errorMessage?.contains("Model Load Failed") == true) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(onClick = { viewModel.retryInitialization() }) {
-                        Text("Retry Download")
+                        Text(stringResource(R.string.btn_retry_download))
                     }
                 }
 
@@ -236,7 +236,7 @@ fun HomeScreen(
                                 if (uiState.isDownloadingModel) {
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                        text = "Downloading AI Model... ${(uiState.downloadProgress * 100).toInt()}%",
+                                        text = stringResource(R.string.msg_downloading_ai, (uiState.downloadProgress * 100).toInt()),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -301,7 +301,7 @@ fun SearchScreen(viewModel: MainViewModel, uiState: IqraUiState) {
                     TextField(
                         value = uiState.searchQuery,
                         onValueChange = { viewModel.onSearchQueryChanged(it) },
-                        placeholder = { Text("Search Surah or Verse...") },
+                        placeholder = { Text(stringResource(R.string.hint_search_surah_verse)) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = ComposeColor.Transparent,
@@ -335,7 +335,7 @@ fun SearchScreen(viewModel: MainViewModel, uiState: IqraUiState) {
             if (uiState.searchQuery.length < 3) {
                 item {
                     Text(
-                        "Surah Index",
+                        stringResource(R.string.title_surah_index),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(16.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -355,7 +355,7 @@ fun SearchScreen(viewModel: MainViewModel, uiState: IqraUiState) {
                 if (uiState.searchResults.isEmpty()) {
                     item {
                         Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("No verses found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.msg_no_verses_found), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else {
@@ -468,7 +468,7 @@ fun SurahDetailScreen(
                             IconButton(onClick = { shareAyahAsImage(context, ayah) }) {
                                 Icon(
                                     Icons.Default.Share, 
-                                    contentDescription = "Share", 
+                                    contentDescription = stringResource(R.string.btn_share), 
                                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -555,7 +555,7 @@ fun shareAyahAsImage(context: Context, ayah: Ayah) {
     paint.color = android.graphics.Color.parseColor("#D4AF37")
     paint.textSize = 50f
     paint.textAlign = android.graphics.Paint.Align.CENTER
-    canvas.drawText("${ayah.surah_name_en} : ${ayah.ayah}", width / 2f, 200f, paint)
+    canvas.drawText(context.getString(R.string.format_surah_ayah_colon, ayah.surah_name_en, ayah.ayah), width / 2f, 200f, paint)
 
     val arabicPaint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
@@ -597,9 +597,9 @@ fun shareAyahAsImage(context: Context, ayah: Ayah) {
     canvas.restore()
 
     paint.color = android.graphics.Color.WHITE
-    paint.textSize = 60f
+    paint.textSize = 40f
     paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
-    canvas.drawText("Quran Finder", width / 2f, height - 150f, paint)
+    canvas.drawText(context.getString(R.string.title_quran_finder), width / 2f, height - 150f, paint)
 
     try {
         val cachePath = File(context.cacheDir, "images")
@@ -616,7 +616,7 @@ fun shareAyahAsImage(context: Context, ayah: Ayah) {
             putExtra(Intent.EXTRA_STREAM, contentUri)
             type = "image/png"
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share Ayah via"))
+        context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.title_share_ayah)))
     } catch (e: Exception) {
         e.printStackTrace()
     }
@@ -705,7 +705,7 @@ fun ResultDisplay(
                         }) {
                             Icon(
                                 imageVector = if (uiState.isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                contentDescription = if (uiState.isPlaying) "Stop" else "Play"
+                                contentDescription = if (uiState.isPlaying) stringResource(R.string.btn_stop) else stringResource(R.string.btn_play)
                             )
                         }
                     }
@@ -721,7 +721,7 @@ fun ResultDisplay(
                             uiState.translationBn!!
                         )) 
                     }) {
-                        Icon(Icons.Default.Share, contentDescription = "Share")
+                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.btn_share))
                     }
                 }
                 Text(
@@ -731,7 +731,7 @@ fun ResultDisplay(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "${uiState.matchedSurahName} • Ayah ${uiState.matchedAyahNumber}",
+                    text = stringResource(R.string.format_surah_ayah, uiState.matchedSurahName.toString(), uiState.matchedAyahNumber ?: 0),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 24.dp)
@@ -830,7 +830,7 @@ fun ResultDisplay(
                 Spacer(modifier = Modifier.height(16.dp))
                 
                 Text(
-                    text = "Tap to view full Surah",
+                    text = stringResource(R.string.msg_tap_view_full_surah),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                     modifier = Modifier.padding(top = 8.dp)
@@ -841,14 +841,14 @@ fun ResultDisplay(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = if (uiState.isModelLoaded) "Recite a verse to begin" else "Initializing AI Engine...",
+                    text = if (uiState.isModelLoaded) stringResource(R.string.msg_recite_to_begin) else stringResource(R.string.msg_initializing_ai),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
                 if (uiState.isModelLoaded && uiState.isBanglaEnabled) {
                     Text(
-                        text = "একটি আয়াত তিলাওয়াত শুরু করুন",
+                        text = stringResource(R.string.msg_recite_to_begin_bn),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -882,13 +882,13 @@ fun TafsirSection(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Tafsir (${uiState.selectedTafsirSource.displayName})",
+                text = stringResource(R.string.title_tafsir, uiState.selectedTafsirSource.displayName),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Default.Settings, contentDescription = "Change Source", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.btn_change_source), tint = MaterialTheme.colorScheme.primary)
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -937,7 +937,7 @@ fun TafsirSection(
                     )
                 } else {
                     Text(
-                        text = uiState.currentTafsir ?: "Tap to load Tafsir",
+                        text = uiState.currentTafsir ?: stringResource(R.string.msg_tap_load_tafsir),
                         style = TextStyle(
                             fontSize = 16.sp,
                             lineHeight = 1.5.em,
@@ -960,14 +960,14 @@ fun NoMatchDisplay(onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Recitation not recognized",
+            text = stringResource(R.string.msg_recitation_not_recognized),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "Please try again in a quieter place.",
+            text = stringResource(R.string.msg_try_quieter_place),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -979,7 +979,7 @@ fun NoMatchDisplay(onRetry: () -> Unit) {
         ) {
             Icon(Icons.Default.Refresh, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Retry")
+            Text(stringResource(R.string.btn_retry))
         }
     }
 }
@@ -1002,7 +1002,7 @@ fun ListeningLabel(isRecording: Boolean) {
             label = "alpha"
         )
         Text(
-            text = "Listening...",
+            text = stringResource(R.string.msg_listening),
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.graphicsLayer(alpha = alpha)

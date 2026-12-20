@@ -13,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.refayatul.iqra.*
+import com.refayatul.iqra.BuildConfig
 import dev.tilawa.*
 
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.json.JSONObject
+import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.sqrt
 
@@ -133,7 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         checkNetworkStatus()
-        pingCloudflareAnalytics()
+        pingCloudflareAnalytics("app_open")
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 _uiState.update { it.copy(isProcessing = true) }
@@ -221,33 +224,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     
-    private fun pingCloudflareAnalytics() {
+    private fun pingCloudflareAnalytics(event: String = "app_open") {
+        if (!_uiState.value.isOnline) return
         viewModelScope.launch(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
             try {
-                // To use this, create a free Cloudflare Web Analytics property
-                // and replace 'YOUR_CLOUDFLARE_BEACON_TOKEN' with your actual token.
-                // The URL below is a standard Cloudflare analytics beacon endpoint.
-                val beaconUrl = "https://cloudflareinsights.com/cdn-cgi/rum?token=YOUR_CLOUDFLARE_BEACON_TOKEN"
-                val url = URL(beaconUrl)
-                val connection = url.openConnection() as java.net.HttpURLConnection
-                connection.requestMethod = "POST"
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.doOutput = true
-                
-                // Minimal payload to register a hit
-                val payload = "{\"event\": \"app_open\"}"
-                connection.outputStream.write(payload.toByteArray())
-                
-                connection.responseCode // Fire the request silently
-                connection.disconnect()
-            } catch (e: Exception) {
-                // Silently fail if there is no internet, so the app never crashes
+                // Injected from local.properties so personal analytics endpoints never leak to GitHub.
+                val endpoint = BuildConfig.CLOUDFLARE_ANALYTICS_URL
+                if (endpoint.isBlank() || endpoint == "DEBUG_MODE_NO_TELEMETRY") return@launch
+
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    if (BuildConfig.CLOUDFLARE_ANALYTICS_KEY.isNotBlank()) {
+                        setRequestProperty("X-App-Key", BuildConfig.CLOUDFLARE_ANALYTICS_KEY)
+                    }
+                    doOutput = true
+                }
+
+                val payload = JSONObject()
+                    .put("event", event)
+                    .put("version", BuildConfig.VERSION_NAME)
+                    .toString()
+                connection.outputStream.use { out ->
+                    out.write(payload.toByteArray(Charsets.UTF_8))
+                }
+
+                val status = connection.responseCode
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Analytics [$event] HTTP $status")
+                }
+            } catch (_: Exception) {
+                // Silently fail offline or on timeout so telemetry never disrupts the user
+            } finally {
+                connection?.disconnect()
             }
         }
     }
 
-    private fun checkNetworkStatus()
-        pingCloudflareAnalytics() {
+    private fun checkNetworkStatus() {
         val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = cm.activeNetwork
         val capabilities = cm.getNetworkCapabilities(network)
@@ -257,7 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun fetchTafsir(surah: Int, ayah: Int) {
         checkNetworkStatus()
-        pingCloudflareAnalytics()
+        pingCloudflareAnalytics("tafsir_open")
         if (!_uiState.value.isOnline) {
             _uiState.update { it.copy(errorMessage = "Tafsir requires internet connection") }
             return
@@ -294,7 +311,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @OptIn(UnstableApi::class)
     fun playRecitation(surah: Int, ayah: Int) {
         checkNetworkStatus()
-        pingCloudflareAnalytics()
+        pingCloudflareAnalytics("play_recitation")
         if (!_uiState.value.isOnline) {
             _uiState.update { it.copy(errorMessage = "Playback requires internet connection") }
             return
