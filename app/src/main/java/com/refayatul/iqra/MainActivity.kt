@@ -231,7 +231,23 @@ fun HomeScreen(
                         label = "ProcessingAnimation"
                     ) { isProcessing ->
                         if (isProcessing) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                if (uiState.isDownloadingModel) {
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Text(
+                                        text = "Downloading AI Model... ${(uiState.downloadProgress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    LinearProgressIndicator(
+                                        progress = { uiState.downloadProgress },
+                                        modifier = Modifier.fillMaxWidth(0.6f),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                         } else {
                             if (uiState.isNoMatch) {
                                 NoMatchDisplay { viewModel.resetState() }

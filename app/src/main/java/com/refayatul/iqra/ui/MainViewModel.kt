@@ -65,6 +65,8 @@ enum class TafsirSource(val id: String, val displayName: String, val path: Strin
 data class IqraUiState(
     val isRecording: Boolean = false,
     val isProcessing: Boolean = false,
+    val isDownloadingModel: Boolean = false,
+    val downloadProgress: Float = 0f,
     val isModelLoaded: Boolean = false,
     val matchedSurahId: Int? = null,
     val matchedSurahName: String? = null,
@@ -141,7 +143,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     SurahInfo(id, first.surah_name, first.surah_name_en)
                 } ?: emptyList()
                 
-                tilawaEngine = Tilawa.create(getApplication())
+                tilawaEngine = Tilawa.create(
+                    getApplication(),
+                    TilawaOptions(
+                        onProgress = { progressState ->
+                            val progress = if (progressState.total > 0) progressState.loaded.toFloat() / progressState.total.toFloat() else 0f
+                            _uiState.update { it.copy(isDownloadingModel = true, downloadProgress = progress) }
+                        }
+                    )
+                )
+                _uiState.update { it.copy(isDownloadingModel = false) }
                 _uiState.update { 
                     it.copy(
                         isProcessing = false, 
@@ -177,7 +188,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } ?: emptyList()
                 
                 if (tilawaEngine == null) {
-                    tilawaEngine = Tilawa.create(getApplication())
+                    tilawaEngine = Tilawa.create(
+                    getApplication(),
+                    TilawaOptions(
+                        onProgress = { progressState ->
+                            val progress = if (progressState.total > 0) progressState.loaded.toFloat() / progressState.total.toFloat() else 0f
+                            _uiState.update { it.copy(isDownloadingModel = true, downloadProgress = progress) }
+                        }
+                    )
+                )
+                _uiState.update { it.copy(isDownloadingModel = false) }
                 }
                 _uiState.update { 
                     it.copy(
