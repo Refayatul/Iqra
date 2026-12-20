@@ -2,6 +2,8 @@
 
 **Quran Finder** is a state-of-the-art native Android application designed for high-accuracy, 100% offline Quranic voice recognition. It combines on-device AI with a premium manuscript-inspired design to create a powerful tool for recitation improvement, memorization, and discovery.
 
+<a href="https://github.com/RookieEnough/Orion-Store"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="50"></a>
+
 ## 🚀 Key Features
 
 - **Tilawa v3 Integration & v5 Verifier**: Uses the official `dev.tilawa:tilawa-android` SDK for cutting-edge, real-time word-by-word tracking and mistake detection. It downloads a lightweight 25MB ONNX model on first launch and includes the latest v5 word verifier for detecting vowel and Tajweed mistakes (missing shadda, madd errors).
