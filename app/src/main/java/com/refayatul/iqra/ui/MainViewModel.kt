@@ -398,27 +398,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             
             try {
                 tilawaSession?.dispose()
-                val session = engine.startFreeRecitation()
+                val session = engine.startFreeRecitation(SessionPolicy(pronunciation = SessionPolicy.Pronunciation.All))
                 tilawaSession = session
                 
                 recordingJob = viewModelScope.launch(Dispatchers.IO) {
                     session.events.collect { event ->
                         when (event) {
                             is TilawaEvent.Position -> {
-                                val word = event.observed.firstOrNull()?.word
-                                if (word != null) {
-                                    lastSurah = word.surah
-                                    lastAyah = word.ayah
-                                    lastWord = word.word
-                                    updateUIWithMatch(word.surah, word.ayah)
+                                // Only jump to the ayah if the engine is locked onto a position. 
+                                // Otherwise, let the user finish their phrase before jumping erratically.
+                                if (event.state == "locked") {
+                                    val word = event.observed.firstOrNull()?.word
+                                    if (word != null) {
+                                        lastSurah = word.surah
+                                        lastAyah = word.ayah
+                                        lastWord = word.word
+                                        updateUIWithMatch(word.surah, word.ayah)
+                                    }
+                                } else if (event.state == "acquiring" || event.state == "ambiguous") {
+                                    // Soft update the word if we are on the same Ayah, but don't jump Ayahs yet.
+                                    val word = event.observed.firstOrNull()?.word
+                                    if (word != null && word.surah == lastSurah && word.ayah == lastAyah) {
+                                        lastWord = word.word
+                                        updateUIWithMatch(lastSurah, lastAyah)
+                                    }
                                 }
                             }
                             is TilawaEvent.Checker -> {
                                 val key = "${event.location.surah}:${event.location.ayah}:${event.location.word}"
-                                if (event.state == "resolved" || event.state == "withdrawn") {
-                                    currentMistakes.remove(key)
-                                } else {
+                                if (event.state == "confirmed" || event.due) {
                                     currentMistakes[key] = event
+                                } else if (event.state == "resolved" || event.state == "withdrawn" || (event.state == "uncertain" && currentMistakes[key] == null)) {
+                                    currentMistakes.remove(key)
                                 }
                                 if (lastSurah != -1 && lastAyah != -1) {
                                     updateUIWithMatch(lastSurah, lastAyah)
@@ -446,7 +457,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val mistake = currentMistakes[key]
             
             val state = when {
-                mistake != null && (mistake.errorClass == "wrong_word" || mistake.errorClass == "added_word") -> WordState.WRONG
+                mistake != null && (mistake.errorClass == "wrong_word" || mistake.errorClass == "added_word" || mistake.errorClass == "short_vowel" || mistake.errorClass == "missing_shadda" || mistake.errorClass == "madd_natural") -> WordState.WRONG
                 mistake != null && (mistake.errorClass == "omitted_word" || mistake.errorClass == "skipped_passage") -> WordState.MISSING
                 surah == lastSurah && ayah == lastAyah && wordRef == lastWord -> WordState.ACTIVE
                 else -> WordState.CORRECT

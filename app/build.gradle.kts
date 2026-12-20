@@ -25,6 +25,10 @@ extensions.configure<ApplicationExtension> {
     }
 
     buildTypes {
+        debug {
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
         release {
             isMinifyEnabled = true // Strips unused code
             isShrinkResources = true // Removes unused images/resources to keep app size < 200MB
@@ -72,7 +76,7 @@ dependencies {
     implementation(libs.material)
 
     // Offline AI & Data Parsing
-    implementation("dev.tilawa:tilawa-android:2.4.0")
+    implementation("dev.tilawa:tilawa-android:2.5.1")
     implementation(libs.kotlinx.serialization.json)
 
     // Coroutines (Crucial: prevents the 131MB model from freezing your UI)

@@ -4,9 +4,10 @@
 
 ## 🚀 Key Features
 
-- **Tilawa v2 Integration**: Uses the official `dev.tilawa:tilawa-android` SDK for cutting-edge, real-time word-by-word tracking and mistake detection. It downloads a lightweight 25MB ONNX model on first launch.
+- **Tilawa v3 Integration & v5 Verifier**: Uses the official `dev.tilawa:tilawa-android` SDK for cutting-edge, real-time word-by-word tracking and mistake detection. It downloads a lightweight 25MB ONNX model on first launch and includes the latest v5 word verifier for detecting vowel and Tajweed mistakes (missing shadda, madd errors).
+- **Smooth Free Recitation Tracking**: Enhanced UX tracking logic guarantees that the screen only jumps to a new Ayah when the AI is 100% confident (`locked` state), preventing jitter and erratic scrolling during ambiguous voice inputs.
 - **100% Offline AI**: After the initial model download, all inference happens on-device. No internet is required for recognition.
-- **Correction Mode**: Real-time visual feedback on your recitation. Correct words are highlighted in theme colors, while missed or incorrect words are marked in red.
+- **Correction Mode**: Real-time visual feedback on your recitation. Correct words are highlighted in theme colors, while missed or incorrect words (including vowels and shadda) are marked in red.
 - **Identify & Play**: Listen to professional recitation by Mishary Rashid Alafasy for any identified verse to verify your Tajweed (requires internet).
 - **Deep Study with Tafsir**: Access 22+ high-quality Tafsir sources in **Bengali, English, and Arabic** (requires internet). Includes classical works like Ibn Kathir, Al-Jalalayn, and modern interpretations.
 - **Smart Topic Search**: Quickly find verses by keywords in English or Bangla. Features 300ms debouncing and background filtering for zero lag.
